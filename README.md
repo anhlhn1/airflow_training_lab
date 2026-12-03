@@ -1,14 +1,14 @@
 # Airflow Onboarding Lab – GTP-U / GTP-C stitching
 
-Hands-on lab for new team members. Everything lives under `labs/`. Presentation: [presentation/airflow-lab.html](presentation/airflow-lab.html) (open in a browser, arrow keys to navigate).
+Hands-on lab for new team members. Everything lives in the repository root. Presentation: [presentation/airflow-lab.html](presentation/airflow-lab.html) (open in a browser, arrow keys to navigate).
 
 ## Quick start
 ```bash
-cd labs
+cd airflow_training_lab
 make up            # PostgreSQL x2 + Airflow (UI http://<vm-ip>:8080, admin/admin)
 make seed          # dummy netflow + GTP-C data
 make deploy dag=lab_gtpc_gtpu_stitching
-make backfill      # run hours 00-02 of 2026-01-01
+make backfill dag=lab_gtpc_gtpu_stitching   # run hours 00-02 of 2026-01-01
 make test          # unit + integration + performance
 make help
 ```

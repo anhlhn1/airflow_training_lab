@@ -41,7 +41,7 @@
   <h1>Apache Airflow Lab<br><span style="color:var(--acc)">GTP-U / GTP-C Stitching in 2 hours</span></h1>
   <p>Build, test, deploy and operate an <b>hourly</b> DAG – with idempotency, retry, partition and computation isolation.</p>
   <p><span class="tag">Airflow 2.10</span><span class="tag">PostgreSQL 16</span><span class="tag">Docker Compose</span><span class="tag">pytest</span><span class="tag">make</span></p>
-  <p class="note">Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>Space</kbd> to navigate · <kbd>F</kbd> fullscreen · all files live in <code>labs/</code></p>
+  <p class="note">Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>Space</kbd> to navigate · <kbd>F</kbd> fullscreen · all files live in the repository root <code>airflow_training_lab/</code></p>
 </section>
 
 <!-- 2 -->
@@ -66,7 +66,7 @@
     <tr><td>4</td><td>Python env</td><td>Official image <code>apache/airflow:2.10.5-python3.11</code> (psycopg2, SQL provider included) + <code>pytest</code> in the <code>lab-tests</code> container</td></tr>
     <tr><td>5</td><td>Docker Compose</td><td><code>make up</code> – one command starts everything; DDL is auto-applied on first start</td></tr>
   </table>
-  <pre>cd labs
+  <pre>cd airflow_training_lab
 make up        <span class="c"># postgres x2 + airflow init/webserver/scheduler</span>
 make seed      <span class="c"># dummy netflow + GTP-C data</span>
 make help      <span class="c"># all targets</span></pre>
@@ -83,8 +83,8 @@ make help      <span class="c"># all targets</span></pre>
   </div>
   <div class="flow"><div class="box db">airflow-db<br><span class="note">metadata only</span></div><span class="arrow">⟵ state of runs/tasks ⟶</span><div class="box">airflow-scheduler</div></div>
   <div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3>Production ↔ Lab mapping</h3><table><tr><th>Production</th><th>Lab</th></tr><tr><td>BigQuery</td><td>PostgreSQL <code>lab-db</code></td></tr><tr><td>Cloud Composer</td><td>docker-compose Airflow</td></tr><tr><td><code>make deploy folder=… dag=…</code></td><td><code>make deploy dag=…</code></td></tr><tr><td>GCS DAG bucket</td><td><code>labs/deployed/dags</code></td></tr></table></div>
-    <div class="card"><h3>Folder layout</h3><pre>labs/
+    <div class="card"><h3>Production ↔ Lab mapping</h3><table><tr><th>Production</th><th>Lab</th></tr><tr><td>BigQuery</td><td>PostgreSQL <code>lab-db</code></td></tr><tr><td>Cloud Composer</td><td>docker-compose Airflow</td></tr><tr><td><code>make deploy folder=… dag=…</code></td><td><code>make deploy dag=…</code></td></tr><tr><td>GCS DAG bucket</td><td><code>deployed/dags</code></td></tr></table></div>
+    <div class="card"><h3>Folder layout</h3><pre>airflow_training_lab/
  docker-compose.yml  Makefile
  sql/ddl  sql/seed
  src/dags/…           <span class="c"># what you edit</span>
@@ -108,7 +108,7 @@ make help      <span class="c"># all targets</span></pre>
     <div class="card"><h3>Downstream match</h3><code>tunnel_id = gtpu_s2c_ip;gtpu_c2s_teid;gtpu_c2s_ip</code><br><code>destination_ip = assigned_ip</code></div>
     <div class="card"><h3>Rules</h3>flow time ∈ session lifetime · latest session wins (<code>ROW_NUMBER</code>) · no session ⇒ <code>unmatched</code> (kept)</div>
   </div>
-  <p class="note">Mirrors production <code>gtpc_netflow_stitching_stage_1.sql</code> (see <code>.github/readme.md</code> §8.2): same <code>tunnel_id</code> join keys, same 3 branches (upstream / downstream / unmatched). Differences: the caches are built inline from <code>lab.gtpc_session</code> instead of separate cache tables, and production's stage 2 (re-trying unmatched rows) is not part of the lab.</p>
+  <p class="note">Mirrors production <code>gtpc_netflow_stitching_stage_1.sql</code>: same <code>tunnel_id</code> join keys, same 3 branches (upstream / downstream / unmatched). Differences: the caches are built inline from <code>lab.gtpc_session</code> instead of separate cache tables, and production's stage 2 (re-trying unmatched rows) is not part of the lab.</p>
 </section>
 
 <!-- 6 -->
@@ -150,7 +150,7 @@ make help      <span class="c"># all targets</span></pre>
     stitch_hour      = SQLExecuteQueryOperator(…, autocommit=<span class="k">False</span>)  <span class="c"># TRUNCATE+INSERT = one transaction</span>
     validate_output  = SQLCheckOperator(…)
     validate_inputs >> ensure_partition >> stitch_hour >> validate_output</pre>
-  <p class="note"><code>catchup=False</code>: only the latest interval is scheduled automatically; use <code>make backfill</code> for historical hours.</p>
+  <p class="note"><code>catchup=False</code>: only the latest interval is scheduled automatically; use <code>make backfill dag=lab_gtpc_gtpu_stitching</code> for historical hours (default window 2026-01-01 00:00–02:00, override with <code>START=</code>/<code>END=</code>).</p>
 </section>
 
 <!-- 8 -->
@@ -159,7 +159,7 @@ make help      <span class="c"># all targets</span></pre>
   <div class="grid g3">
     <div class="card ok"><h3>Unit <span class="big" style="font-size:1em">8 ✔</span></h3><code>make test-unit</code><ul><li>DAG imports, no errors</li><li><code>catchup=False</code>, <code>@hourly</code></li><li>task order, retries ≥ 1</li><li>only SQL operators</li><li>SQL renders only its own hour</li><li>TRUNCATE before INSERT</li></ul><p class="note">No database needed.</p></div>
     <div class="card ok"><h3>Integration <span class="big" style="font-size:1em">4 ✔</span></h3><code>make test-int</code><ul><li>240 / 240 / 5 split per hour</li><li>re-run ⇒ identical checksum</li><li>re-run hour 0 ⇒ hour 1 unchanged</li><li>late GTP-C data blocks, then unblocks batch</li></ul><p class="note">Real PostgreSQL, rendered DAG SQL.</p></div>
-    <div class="card ok"><h3>Performance <span class="big" style="font-size:1em">1 ✔</span></h3><code>make test-perf</code><ul><li>300 000 flows / 20 000 sessions in one hour</li><li>time budget 30 s</li></ul><p class="big">15 s</p><p class="note">≈ 19.7k rows/s measured on this VM · tune with <code>PERF_FLOWS</code>, <code>PERF_MAX_SECONDS</code></p></div>
+    <div class="card ok"><h3>Performance <span class="big" style="font-size:1em">1 ✔</span></h3><code>make test-perf</code><ul><li>300 000 flows / 20 000 sessions in one hour</li><li>time budget 30 s</li></ul><p class="note">Pass/fail = stitching finishes within the budget. Actual time depends on your machine (reference VM: ≈ 15 s, ≈ 19.7k rows/s) · tune with <code>PERF_FLOWS</code>, <code>PERF_SESSIONS</code>, <code>PERF_MAX_SECONDS</code></p></div>
   </div>
 </section>
 
@@ -231,9 +231,13 @@ INSERT INTO   lab.gtpc_netflow_stitched_{{ YYYYMMDDHH }} …
     <ul><li><code>flow_count</code>, <code>upstream_bytes</code>, <code>downstream_bytes</code>, <code>total_bytes</code></li><li><code>distinct_remote_ips</code></li><li>output <code>lab.hourly_ip_flow_aggregate_YYYYMMDDHH</code> (partitioned, PK <code>event_hour, imsi, device_ip</code>)</li></ul>
     <div class="flow"><div class="box">validate_inputs</div><span class="arrow">→</span><div class="box">ensure_partition</div><span class="arrow">→</span><div class="box db">aggregate_hour</div><span class="arrow">→</span><div class="box">validate_output</div></div></div>
     <div class="card"><h3>Acceptance (graded)</h3><ul><li><code>@hourly</code>, <code>catchup=False</code>, retries ≥ 1</li><li>idempotent: TRUNCATE partition + INSERT, one transaction</li><li>partition isolation (hour 00 re-run ≠ hour 01 change)</li><li>SQL operators only</li><li><code>SUM(flow_count)</code> == matched flows of the hour</li></ul>
-    <pre>make test-ex1                              <span class="c"># 3 tests</span>
-make deploy dag=hourly_ip_flow_aggregate</pre>
-    <p class="note">Files: <code>labs/exercises/ex1_hourly_ip_flow_aggregate/</code> – <code>REQUIREMENT.md</code> (full requirement, based on the production hourly-ip-flow DAG), <code>README.md</code>, <code>starter/</code> (TODOs).</p></div>
+    <pre>make backfill dag=lab_gtpc_gtpu_stitching   <span class="c"># 1. stitched input for hours 00-02</span>
+<span class="c"># 2. write starter/ddl.sql, apply with: make psql</span>
+cp exercises/ex1_hourly_ip_flow_aggregate/starter/hourly_ip_flow_aggregate.py src/dags/
+mkdir -p src/dags/sql/hourly_ip_flow_aggregate   <span class="c"># 3. write 4 .sql templates</span>
+make test-ex1                              <span class="c"># 4. 3 tests (fail until implemented)</span>
+make deploy dag=hourly_ip_flow_aggregate   <span class="c"># 5. deploy</span></pre>
+    <p class="note">Files: <code>exercises/ex1_hourly_ip_flow_aggregate/</code> – <code>REQUIREMENT.md</code> (full requirement, based on the production hourly-ip-flow DAG), <code>README.md</code> (steps &amp; hints), <code>starter/</code> (TODOs). Do it yourself – no solution is provided.</p></div>
   </div>
 </section>
 
@@ -244,13 +248,13 @@ make deploy dag=hourly_ip_flow_aggregate</pre>
     <div class="card"><pre>make up / down / reset
 make seed / seed-late
 make psql
-make backfill
+make backfill dag=&lt;dag_id&gt; [START=… END=…]
 make test-unit | test-int | test-perf | test-ex1
 make deploy dag=&lt;dag_id&gt; [dryrun=true]
 make scenario-idempotency
 make scenario-retry</pre></div>
     <div class="card"><h3>Reach it from your laptop</h3><ul><li>UI <code>http://&lt;vm-ip&gt;:8080</code> (<code>admin/admin</code>) – bridged IP or SSH tunnel</li><li>Postgres <code>-h &lt;vm-ip&gt; -p 5433 -U lab -d labdw</code></li><li><code>ssh -L 8080:localhost:8080 -L 5433:localhost:5433 vagrant@&lt;vm-ip&gt;</code></li></ul>
-    <h3>Gotchas</h3><ul><li>the live @hourly schedule runs for <i>today</i> and fails (no data) – expected; pause it when demoing</li><li>Never edit <code>deployed/</code> directly – edit <code>src/</code> and deploy</li></ul></div>
+    <h3>Gotchas</h3><ul><li>the live @hourly schedule runs for <i>today</i> and fails (no data) – expected; pause it when demoing</li><li>Never edit <code>deployed/</code> directly – edit <code>src/</code> and deploy</li><li><code>make reset</code> deletes all data, volumes <b>and deployed DAGs</b> – redeploy the main DAG before running scenarios</li><li>Logical date <code>T</code> covers <code>[T, T+1h)</code> for scheduled/backfill runs but <code>[T-1h, T)</code> for manual triggers</li><li><code>make test-ex1</code> fails until your DAG is implemented (not part of <code>make test</code>)</li></ul></div>
   </div>
   <h2 style="margin-top:20px">Thank you – questions?</h2>
 </section>
