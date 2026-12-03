@@ -1,0 +1,4 @@
+deployed/
+__pycache__/
+.pytest_cache/
+exercises/**/solution/

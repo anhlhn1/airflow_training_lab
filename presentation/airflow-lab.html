@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airflow Onboarding Lab – GTP-U / GTP-C Stitching</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --mut:#94a3b8; --acc:#38bdf8; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:18px/1.5 "Segoe UI",system-ui,sans-serif; overflow:hidden; }
+  .slide { display:none; position:absolute; inset:0; padding:44px 64px 70px; overflow:auto; }
+  .slide.active { display:block; animation:fade .25s; }
+  @keyframes fade { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+  h1 { font-size:2.4em; margin:.2em 0; } h2 { font-size:1.7em; margin:0 0 .5em; color:var(--acc); }
+  h3 { margin:.2em 0 .4em; color:var(--warn); font-size:1.05em; }
+  .sub { color:var(--mut); } .tag { display:inline-block; background:#0b3b52; color:var(--acc); border-radius:20px; padding:2px 12px; font-size:.7em; margin:0 6px 6px 0; }
+  .grid { display:grid; gap:18px; } .g2 { grid-template-columns:1fr 1fr; } .g3 { grid-template-columns:repeat(3,1fr); } .g4 { grid-template-columns:repeat(4,1fr); }
+  .card { background:var(--card); border-radius:12px; padding:16px 20px; border:1px solid #334155; }
+  .card.ok { border-color:var(--ok);} .card.bad { border-color:var(--bad);} .card.warn { border-color:var(--warn);}
+  ul { margin:.3em 0; padding-left:1.2em; } li { margin:.25em 0; }
+  pre, code { font-family:Consolas,"Fira Code",monospace; } code { background:#0b1220; padding:1px 6px; border-radius:5px; color:#7dd3fc; font-size:.9em; }
+  pre { background:#0b1220; border:1px solid #334155; border-radius:10px; padding:14px 18px; font-size:.74em; line-height:1.45; overflow:auto; margin:.4em 0; }
+  pre .c { color:#64748b; } pre .k { color:#c084fc; } pre .s { color:#86efac; }
+  table { border-collapse:collapse; width:100%; font-size:.85em; } th,td { border:1px solid #334155; padding:6px 10px; text-align:left; } th { background:#0b1220; color:var(--acc); }
+  .flow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 0; }
+  .box { background:#0b3b52; border:1px solid var(--acc); border-radius:10px; padding:10px 16px; text-align:center; }
+  .box.db { background:#14352a; border-color:var(--ok);} .box.x { background:#3b1d1d; border-color:var(--bad);} .arrow { color:var(--mut); font-size:1.4em; }
+  .bar { position:fixed; left:0; right:0; bottom:0; height:46px; background:#0b1220; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; padding:0 24px; color:var(--mut); font-size:.8em; z-index:9; }
+  .bar button { background:#1e293b; color:var(--fg); border:1px solid #334155; border-radius:8px; padding:5px 14px; cursor:pointer; margin:0 4px; } .bar button:hover { border-color:var(--acc); }
+  .prog { position:fixed; top:0; left:0; height:4px; background:var(--acc); transition:width .25s; z-index:10; }
+  .big { font-size:2.2em; font-weight:700; color:var(--ok); } .note { color:var(--mut); font-size:.85em; }
+  kbd { background:#334155; border-radius:4px; padding:1px 6px; font-size:.85em; }
+</style>
+</head>
+<body>
+<div class="prog" id="prog"></div>
+
+<!-- 1 -->
+<section class="slide active">
+  <p class="sub">Aeris · Watchtower Data Platform · Onboarding</p>
+  <h1>Apache Airflow Lab<br><span style="color:var(--acc)">GTP-U / GTP-C Stitching in 2 hours</span></h1>
+  <p>Build, test, deploy and operate an <b>hourly</b> DAG – with idempotency, retry, partition and computation isolation.</p>
+  <p><span class="tag">Airflow 2.10</span><span class="tag">PostgreSQL 16</span><span class="tag">Docker Compose</span><span class="tag">pytest</span><span class="tag">make</span></p>
+  <p class="note">Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>Space</kbd> to navigate · <kbd>F</kbd> fullscreen · all files live in <code>labs/</code></p>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <h2>Agenda &amp; learning goals</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Part I – Pre-requisites</h3><ul><li>Airflow concepts: DAG, task, operator</li><li>Access to the Airflow environment</li><li>PostgreSQL setup</li><li>Python env + libraries</li><li>Docker Compose for all of it</li></ul></div>
+    <div class="card"><h3>Part II – Labs</h3><ul><li><b>Functional:</b> Dev · Test · Deploy 1 DAG</li><li><b>Non-functional:</b> Idempotency · Retry · Partition isolation · Computation isolation</li><li><b>Exercise 1:</b> build <code>hourly_ip_flow_aggregate</code></li></ul></div>
+  </div>
+  <div class="card ok" style="margin-top:18px"><h3>After this lab you can…</h3>
+  Explain why a batch must be re-runnable · design a DAG whose every run owns exactly one data partition · push computation to the database engine · test a DAG at 3 levels · deploy safely (pause → deploy → unpause)</div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <h2>I. Pre-requisites</h2>
+  <table>
+    <tr><th>#</th><th>Requirement</th><th>How the lab provides it</th></tr>
+    <tr><td>1</td><td>Airflow basics</td><td>DAG = workflow graph · Task = unit of work · Operator = task template (<code>SQLExecuteQueryOperator</code>, <code>SQLCheckOperator</code>)</td></tr>
+    <tr><td>2</td><td>Airflow access</td><td>UI <code>http://&lt;vm-ip&gt;:8080</code> · login <code>admin / admin</code> · CLI via <code>docker compose exec airflow-scheduler airflow …</code></td></tr>
+    <tr><td>3</td><td>PostgreSQL</td><td>2 instances: <code>airflow-db</code> (metadata) and <code>lab-db</code> (data warehouse, host port <b>5433</b>, db <code>labdw</code>, user/pw <code>lab</code>)</td></tr>
+    <tr><td>4</td><td>Python env</td><td>Official image <code>apache/airflow:2.10.5-python3.11</code> (psycopg2, SQL provider included) + <code>pytest</code> in the <code>lab-tests</code> container</td></tr>
+    <tr><td>5</td><td>Docker Compose</td><td><code>make up</code> – one command starts everything; DDL is auto-applied on first start</td></tr>
+  </table>
+  <pre>cd labs
+make up        <span class="c"># postgres x2 + airflow init/webserver/scheduler</span>
+make seed      <span class="c"># dummy netflow + GTP-C data</span>
+make help      <span class="c"># all targets</span></pre>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <h2>Lab architecture</h2>
+  <div class="flow">
+    <div class="box">You<br><span class="note">browser / psql / make</span></div><span class="arrow">→</span>
+    <div class="box">airflow-webserver<br><span class="note">:8080</span></div><span class="arrow">↔</span>
+    <div class="box">airflow-scheduler<br><span class="note">LocalExecutor</span></div><span class="arrow">→</span>
+    <div class="box db">lab-db (PostgreSQL)<br><span class="note">schema <code>lab</code> · :5433</span></div>
+  </div>
+  <div class="flow"><div class="box db">airflow-db<br><span class="note">metadata only</span></div><span class="arrow">⟵ state of runs/tasks ⟶</span><div class="box">airflow-scheduler</div></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Production ↔ Lab mapping</h3><table><tr><th>Production</th><th>Lab</th></tr><tr><td>BigQuery</td><td>PostgreSQL <code>lab-db</code></td></tr><tr><td>Cloud Composer</td><td>docker-compose Airflow</td></tr><tr><td><code>make deploy folder=… dag=…</code></td><td><code>make deploy dag=…</code></td></tr><tr><td>GCS DAG bucket</td><td><code>labs/deployed/dags</code></td></tr></table></div>
+    <div class="card"><h3>Folder layout</h3><pre>labs/
+ docker-compose.yml  Makefile
+ sql/ddl  sql/seed
+ src/dags/…           <span class="c"># what you edit</span>
+ deployed/dags        <span class="c"># what Airflow runs</span>
+ ops/&lt;folder&gt;/deploy_*.sh      tests/{unit,integration,performance}
+ scenarios/           exercises/</pre></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <h2>Business logic: GTP-U ↔ GTP-C stitching</h2>
+  <p>Netflow tells us <i>which IP talked to which IP</i>, but not <i>which device</i>. GTP-C signalling knows the device (IMSI) and the tunnel ids. Join them → every flow gets an identity.</p>
+  <div class="flow">
+    <div class="box">lab.netflow<br><span class="note">GTP-U side · IPs + tunnel ids</span></div><span class="arrow">+</span>
+    <div class="box">lab.gtpc_session<br><span class="note">GTP-C · imsi, assigned_ip, teid, location</span></div><span class="arrow">→ join →</span>
+    <div class="box db">lab.gtpc_netflow_stitched_<b>YYYYMMDDHH</b><br><span class="note">1 partition per hourly batch</span></div>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>Upstream match</h3><code>tunnel_id = untunneled_src;upstream_tunnel_id;untunneled_dst</code><br><code>= gtpu_c2s_ip;gtpu_s2c_teid;gtpu_s2c_ip</code><br><code>source_ip = assigned_ip</code></div>
+    <div class="card"><h3>Downstream match</h3><code>tunnel_id = gtpu_s2c_ip;gtpu_c2s_teid;gtpu_c2s_ip</code><br><code>destination_ip = assigned_ip</code></div>
+    <div class="card"><h3>Rules</h3>flow time ∈ session lifetime · latest session wins (<code>ROW_NUMBER</code>) · no session ⇒ <code>unmatched</code> (kept)</div>
+  </div>
+  <p class="note">Mirrors production <code>gtpc_netflow_stitching_stage_1.sql</code> (see <code>.github/readme.md</code> §8.2): same <code>tunnel_id</code> join keys, same 3 branches (upstream / downstream / unmatched). Differences: the caches are built inline from <code>lab.gtpc_session</code> instead of separate cache tables, and production's stage 2 (re-trying unmatched rows) is not part of the lab.</p>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <h2>Lab 1.1 – Dev: tables, DDL &amp; dummy data</h2>
+  <div class="grid g2">
+    <div class="card"><h3>DDL – <code>sql/ddl/00_schema.sql</code></h3>
+<pre><span class="k">CREATE TABLE</span> lab.gtpc_session (
+  uuid <span class="k">TEXT PRIMARY KEY</span>, start_time <span class="k">TIMESTAMP</span>,
+  end_time <span class="k">TIMESTAMP</span>,  <span class="c">-- NULL = open</span>
+  gtpu_c2s_teid <span class="k">TEXT</span>, gtpu_s2c_teid <span class="k">TEXT</span>,
+  imsi <span class="k">TEXT</span>, assigned_ip <span class="k">TEXT</span>, … );
+<span class="k">CREATE TABLE</span> lab.netflow ( flow_id <span class="k">BIGSERIAL</span>,
+  start_time, source_ip, destination_ip,
+  upstream_tunnel_id, downstream_tunnel_id, … );
+<span class="k">CREATE TABLE</span> lab.gtpc_netflow_stitched (…)
+  <span class="k">PARTITION BY RANGE</span> (event_hour);</pre></div>
+    <div class="card"><h3>Dummy data – <code>sql/seed/01_seed_dummy_data.sql</code></h3>
+      <ul><li>4 devices with open GTP-C sessions 00:00–03:00</li><li>prod-format ids: TEIDs are 8-char uppercase hex (e.g. <code>18B22D01</code>, <code>0B0EF501</code>), tunnel_id e.g. <code>62.169.89.101;0B0EF501;138.188.1.101</code></li><li>every minute: 1 upstream + 1 downstream flow per device</li><li>5 flows/hour with unknown tunnel ⇒ <b>unmatched</b></li><li>hour 03: devices 5–6 have flows but <b>no GTP-C session yet</b> (late data → retry scenario)</li></ul>
+      <p class="big">485</p><p class="note">flows per full hour = 240 up + 240 down + 5 unmatched</p></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <h2>Lab 1.1 – Dev: the DAG <code>lab_gtpc_gtpu_stitching</code></h2>
+  <ul><li><code>schedule="@hourly"</code> · <code>catchup=False</code> · <code>retries=1</code></li><li>4 tasks, all SQL – templated with <code>data_interval_start / end</code></li></ul>
+  <div class="flow">
+    <div class="box">validate_inputs<br><span class="note">SQLCheck</span></div><span class="arrow">→</span>
+    <div class="box">ensure_partition<br><span class="note">CREATE … PARTITION OF</span></div><span class="arrow">→</span>
+    <div class="box db">stitch_hour<br><span class="note">TRUNCATE + INSERT</span></div><span class="arrow">→</span>
+    <div class="box">validate_output<br><span class="note">SQLCheck</span></div>
+  </div>
+<pre>with DAG(dag_id=DAG_ID, schedule=<span class="s">"@hourly"</span>, catchup=<span class="k">False</span>, start_date=datetime(2026,1,1),
+         default_args={<span class="s">"retries"</span>:1, <span class="s">"retry_delay"</span>:timedelta(seconds=30)},
+         template_searchpath=[os.path.dirname(os.path.abspath(__file__))]) <span class="k">as</span> dag:
+    validate_inputs  = SQLCheckOperator(task_id=<span class="s">"validate_inputs"</span>, conn_id=<span class="s">"lab_postgres"</span>, sql=<span class="s">"sql/…/validate_inputs.sql"</span>)
+    ensure_partition = SQLExecuteQueryOperator(…, autocommit=<span class="k">True</span>)
+    stitch_hour      = SQLExecuteQueryOperator(…, autocommit=<span class="k">False</span>)  <span class="c"># TRUNCATE+INSERT = one transaction</span>
+    validate_output  = SQLCheckOperator(…)
+    validate_inputs >> ensure_partition >> stitch_hour >> validate_output</pre>
+  <p class="note"><code>catchup=False</code>: only the latest interval is scheduled automatically; use <code>make backfill</code> for historical hours.</p>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <h2>Lab 1.2 – Test: three levels</h2>
+  <div class="grid g3">
+    <div class="card ok"><h3>Unit <span class="big" style="font-size:1em">8 ✔</span></h3><code>make test-unit</code><ul><li>DAG imports, no errors</li><li><code>catchup=False</code>, <code>@hourly</code></li><li>task order, retries ≥ 1</li><li>only SQL operators</li><li>SQL renders only its own hour</li><li>TRUNCATE before INSERT</li></ul><p class="note">No database needed.</p></div>
+    <div class="card ok"><h3>Integration <span class="big" style="font-size:1em">4 ✔</span></h3><code>make test-int</code><ul><li>240 / 240 / 5 split per hour</li><li>re-run ⇒ identical checksum</li><li>re-run hour 0 ⇒ hour 1 unchanged</li><li>late GTP-C data blocks, then unblocks batch</li></ul><p class="note">Real PostgreSQL, rendered DAG SQL.</p></div>
+    <div class="card ok"><h3>Performance <span class="big" style="font-size:1em">1 ✔</span></h3><code>make test-perf</code><ul><li>300 000 flows / 20 000 sessions in one hour</li><li>time budget 30 s</li></ul><p class="big">15 s</p><p class="note">≈ 19.7k rows/s measured on this VM · tune with <code>PERF_FLOWS</code>, <code>PERF_MAX_SECONDS</code></p></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <h2>Lab 1.3 – Deploy via <code>make</code></h2>
+<pre>make deploy dag=lab_gtpc_gtpu_stitching                <span class="c"># real</span>
+make deploy dag=lab_gtpc_gtpu_stitching dryrun=true    <span class="c"># show commands only</span></pre>
+  <div class="flow">
+    <div class="box x">1 · <b>PAUSE</b> existing DAG<br><span class="note">airflow dags pause</span></div><span class="arrow">→</span>
+    <div class="box">2 · copy DAG + SQL<br><span class="note">src/dags → deployed/dags</span></div><span class="arrow">→</span>
+    <div class="box">3 · wait for scheduler parse<br><span class="note">list-import-errors</span></div><span class="arrow">→</span>
+    <div class="box db">4 · <b>UNPAUSE</b></div>
+  </div>
+  <div class="card warn"><h3>Why pause first?</h3>A scheduler tick in the middle of a file copy can run a half-deployed DAG (new DAG file + old SQL). Pausing guarantees no <i>new</i> run starts while files change. Check for running runs before replacing files.</div>
+  <p class="note">Same convention as production: one <code>ops/&lt;folder&gt;/deploy_&lt;dag_id&gt;.sh</code> per DAG (DAG-specific details only), shared helpers in <code>ops/common.sh</code>, one generic Makefile: <code>make deploy dag=… [folder=…] [dryrun=true]</code>, <code>make &lt;folder&gt;</code>, <code>make all</code>.</p>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <h2>NFR 1 – Idempotency</h2>
+  <p><b>Rule:</b> a batch selects exactly <b>one</b> data partition from <code>{{ execution_date }}</code> (here <code>data_interval_start/end</code>) and processes it independently. Running it N times = running it once.</p>
+  <div class="grid g2">
+    <div class="card"><h3>How</h3><pre>TRUNCATE TABLE lab.gtpc_netflow_stitched_{{ YYYYMMDDHH }};
+INSERT INTO   lab.gtpc_netflow_stitched_{{ YYYYMMDDHH }} …
+ WHERE start_time &gt;= '{{ hour_start }}'
+   AND start_time &lt;  '{{ hour_end }}';
+<span class="c">-- one transaction (autocommit=False)</span></pre>
+    <p class="note">✘ Anti-pattern: blind <code>INSERT</code> without clearing the partition ⇒ duplicates on every retry.</p></div>
+    <div class="card ok"><h3>Scenario <code>make scenario-idempotency</code></h3><ol><li>run hour 01 → <code>485 rows, md5=99a6…</code></li><li>run hour 02</li><li><b>re-run hour 01</b> → same <code>485 rows, md5=99a6…</code></li><li>hour 02 md5 unchanged</li></ol><p><span class="tag" style="background:#14352a;color:var(--ok)">PASS idempotent</span><span class="tag" style="background:#14352a;color:var(--ok)">PASS isolation</span></p></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <h2>NFR 2 – Retry: <i>Clear task</i> / <i>Clear DAG run</i></h2>
+  <div class="grid g2">
+    <div class="card"><h3>Two kinds of retry</h3><ul><li><b>Automatic</b> – <code>retries=1, retry_delay=30s</code> for transient errors</li><li><b>Manual</b> – after fixing the root cause:<ul><li><b>Clear task</b> – Grid view → task → <i>Clear</i> (task + downstream)</li><li><b>Clear DAG run</b> – re-run the whole batch</li></ul></li></ul>
+    <pre>airflow tasks clear lab_gtpc_gtpu_stitching \
+  -t validate_inputs -s &lt;date&gt; -e &lt;date&gt; -y -d</pre>
+    <p class="note">Safe only because tasks are idempotent.</p></div>
+    <div class="card warn"><h3>Scenario <code>make scenario-retry</code></h3><ol><li>Batch 03:00 – GTP-C sessions of devices 5-6 have not arrived ⇒ <code>validate_inputs</code> <b style="color:var(--bad)">failed</b>, others <i>upstream_failed</i></li><li><code>make seed-late</code> (root cause fixed)</li><li><b>Clear</b> <code>validate_inputs</code> (+ downstream)</li><li>Scheduler re-runs ⇒ run <b style="color:var(--ok)">success</b></li><li>Result: 120 up + 120 down + 5 unmatched</li></ol></div>
+  </div>
+  <p class="note">Tip: a run created by <code>airflow dags backfill</code> is not re-run by the scheduler after Clear – use a scheduled/triggered run.</p>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <h2>NFR 3 &amp; 4 – Partition &amp; computation isolation</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Partition isolation per batch</h3>
+      <div class="flow"><div class="box">run 00:00</div><span class="arrow">→</span><div class="box db">…_2026010100</div></div>
+      <div class="flow"><div class="box">run 01:00</div><span class="arrow">→</span><div class="box db">…_2026010101</div></div>
+      <div class="flow"><div class="box">run 02:00</div><span class="arrow">→</span><div class="box db">…_2026010102</div></div>
+      <ul><li>each run reads <b>and</b> writes only its hour</li><li>re-running hour 00 never touches 01 (tested)</li><li>runs can execute in parallel (<code>max_active_runs=2</code>)</li><li>cheap cleanup: <code>DROP</code> a partition</li></ul></div>
+    <div class="card"><h3>Computation isolation</h3>
+      <p><span class="tag" style="background:#3b1d1d;color:var(--bad)">AVOID</span> pull rows into the Airflow worker (pandas, loops, <code>PythonOperator</code>) – workers are small, shared and don’t scale.</p>
+      <p><span class="tag" style="background:#14352a;color:var(--ok)">DO</span> the worker only <b>submits SQL</b> and waits; the database engine (PostgreSQL here, BigQuery in production) does the join/aggregation.</p>
+      <div class="flow"><div class="box">Airflow worker<br><span class="note">sends SQL</span></div><span class="arrow">→</span><div class="box db">DB engine<br><span class="note">computes</span></div></div>
+      <p class="note">Enforced by unit test <code>test_computation_isolation_only_sql_operators</code>.</p></div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <h2>Exercise 1 – build <code>hourly_ip_flow_aggregate</code></h2>
+  <div class="grid g2">
+    <div class="card"><h3>Requirement</h3><p>Per hour and per device (<code>imsi</code>, <code>device_ip</code>) aggregate the <i>matched</i> stitched flows:</p>
+    <ul><li><code>flow_count</code>, <code>upstream_bytes</code>, <code>downstream_bytes</code>, <code>total_bytes</code></li><li><code>distinct_remote_ips</code></li><li>output <code>lab.hourly_ip_flow_aggregate_YYYYMMDDHH</code> (partitioned, PK <code>event_hour, imsi, device_ip</code>)</li></ul>
+    <div class="flow"><div class="box">validate_inputs</div><span class="arrow">→</span><div class="box">ensure_partition</div><span class="arrow">→</span><div class="box db">aggregate_hour</div><span class="arrow">→</span><div class="box">validate_output</div></div></div>
+    <div class="card"><h3>Acceptance (graded)</h3><ul><li><code>@hourly</code>, <code>catchup=False</code>, retries ≥ 1</li><li>idempotent: TRUNCATE partition + INSERT, one transaction</li><li>partition isolation (hour 00 re-run ≠ hour 01 change)</li><li>SQL operators only</li><li><code>SUM(flow_count)</code> == matched flows of the hour</li></ul>
+    <pre>make test-ex1                              <span class="c"># 3 tests</span>
+make deploy dag=hourly_ip_flow_aggregate</pre>
+    <p class="note">Files: <code>labs/exercises/ex1_hourly_ip_flow_aggregate/</code> – <code>REQUIREMENT.md</code> (full requirement, based on the production hourly-ip-flow DAG), <code>README.md</code>, <code>starter/</code> (TODOs).</p></div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <h2>Cheat sheet</h2>
+  <div class="grid g2">
+    <div class="card"><pre>make up / down / reset
+make seed / seed-late
+make psql
+make backfill
+make test-unit | test-int | test-perf | test-ex1
+make deploy dag=&lt;dag_id&gt; [dryrun=true]
+make scenario-idempotency
+make scenario-retry</pre></div>
+    <div class="card"><h3>Reach it from your laptop</h3><ul><li>UI <code>http://&lt;vm-ip&gt;:8080</code> (<code>admin/admin</code>) – bridged IP or SSH tunnel</li><li>Postgres <code>-h &lt;vm-ip&gt; -p 5433 -U lab -d labdw</code></li><li><code>ssh -L 8080:localhost:8080 -L 5433:localhost:5433 vagrant@&lt;vm-ip&gt;</code></li></ul>
+    <h3>Gotchas</h3><ul><li>the live @hourly schedule runs for <i>today</i> and fails (no data) – expected; pause it when demoing</li><li>Never edit <code>deployed/</code> directly – edit <code>src/</code> and deploy</li></ul></div>
+  </div>
+  <h2 style="margin-top:20px">Thank you – questions?</h2>
+</section>
+
+<div class="bar"><span id="title">Airflow Onboarding Lab</span><span><button onclick="go(-1)">◀ Prev</button><span id="num"></span><button onclick="go(1)">Next ▶</button></span></div>
+<script>
+  const S=[...document.querySelectorAll('.slide')]; let i=0;
+  function show(n){ i=Math.max(0,Math.min(S.length-1,n)); S.forEach((s,k)=>s.classList.toggle('active',k===i));
+    document.getElementById('num').textContent=` ${i+1} / ${S.length} `; document.getElementById('prog').style.width=((i+1)/S.length*100)+'%'; location.hash=i+1; }
+  function go(d){ show(i+d); }
+  addEventListener('keydown',e=>{ if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(1);} if(['ArrowLeft','PageUp'].includes(e.key)) go(-1);
+    if(e.key==='Home') show(0); if(e.key==='End') show(S.length-1); if(e.key==='f') document.documentElement.requestFullscreen?.(); });
+  show((parseInt(location.hash.slice(1))||1)-1);
+</script>
+</body>
+</html>

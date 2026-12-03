@@ -1,0 +1,4 @@
+-- Exercise 1 STARTER ddl: create lab.hourly_ip_flow_aggregate, RANGE-partitioned by event_hour.
+-- Columns required: event_hour, imsi, device_ip, flow_count, upstream_bytes, downstream_bytes,
+--                   total_bytes, distinct_remote_ips, loaded_at.   PK: (event_hour, imsi, device_ip)
+-- TODO: write the DDL, then apply it:  make psql   (or: docker compose exec -T lab-db psql -U lab -d labdw < your.sql)
